@@ -1,99 +1,238 @@
-# Open TV Ratings: how to add your viewers
+# Open TV ratings: the rulebook
 
-**Draft 0.1, 26 November 2026. Not open yet:** the intake address below goes live once our fake-traffic filters pass their tests. Comments are welcome now.
+Free, public TV ratings that anyone can check and any app can add to. The
+results are at <https://broadcastatlas.com/ratings>, in the public domain (CC0).
 
-Broadcast Atlas publishes open TV ratings: a free, public-domain ranking of the live channels people around the world actually watch. Today the numbers come from viewers using Broadcast Atlas's own players. This rulebook explains how any player or IPTV app can add its viewers too, anonymously, in one small message a minute.
+**It is open.** If you make a player, an IPTV app or a media server, your
+viewers can count today. No sign-up, no account, nothing for your users to set
+up. Pick one:
 
-Everything here (this rulebook and the ratings) is CC0, public domain. You can copy it, change it and build on it.
+| You make | Use |
+|---|---|
+| A web app | [The two-line script](#web-apps) |
+| An Android, Google TV or Fire TV app | [One Java file](#android-and-android-tv) |
+| Something on Jellyfin | [The ratings plugin](#jellyfin) |
+| Anything else | [The report API](#anything-else-the-report-api) |
 
-## Our promise to your viewers
+## The rules
 
-We count minutes. We never count people.
+1. **Only real playback counts.** Whole minutes in which the channel is really
+   playing. Paused, buffering, muted or ended never counts.
+2. **Only anonymous totals.** A report says "this app, this hour, this channel,
+   20 minutes". Never send a user ID, device ID, account, IP address or stream
+   address.
+3. **Viewers can say no.** Tell your users that you count, and give them a
+   switch such as "Don't count my viewing in the public TV ratings". When it is
+   on, count nothing and send nothing, not even what was waiting. Keep the
+   choice until they change it.
+4. **Once an hour is enough.** Report a finished hour, at most one report an hour.
+5. **Wait when asked.** On a 429 or 503 reply, wait as long as `Retry-After` says.
+   Never retry in a loop.
+6. **Never make up minutes.** No estimates and no test traffic with a real key:
+   use a [test key](#try-it-without-counting).
 
-- **No identity.** No account, no advertising ID, no device serial number, no install key, no cookie. Nothing you send can single out a viewer.
-- **No network address kept.** We use the address once, when the message arrives, to work out the country and to drop data-centre and VPN traffic. Then we throw it away.
-- **Live channels only.** No on-demand video and no catch-up. Only channels in the Broadcast Atlas catalog.
-- **Checked on the device first.** Your app compares the stream that is playing with our catalog before it sends anything. Anything not in the catalog is never sent, so we never learn about it.
-- **Nothing exact.** No timestamps, no viewing history. Each message says only "one more minute of this stream, in this app, on this kind of device".
+The script, the Java file and the plugin follow rules 1, 2, 4 and 5 for you. The
+switch in rule 3 is yours to show; they do the rest when it is flipped.
 
-## What counts as a watched minute
+## Channel IDs
 
-This is the same rule Broadcast Atlas uses for its own players, word for word.
+Send either of these. Both are in every channel reply of our
+[public API](https://broadcastatlas.com/developers#developers) and work as they are:
 
-A minute counts after each full 60 seconds that the channel is actually playing with the sound on:
+- the channel's **iptv-org ID**, `Name.cc` or `Name.cc@Feed`, such as `DW.de@English`
+  (`iptv_org_id` in the API, and the `tvg-id` in playlists built on iptv-org);
+- the channel's **Broadcast Atlas slug**, the last part of its page address
+  (`id` in the API).
 
-- **Playing:** the video clock is moving, and the player is not paused, stalled, buffering, in an error or retrying. Time spent stalled or retrying adds nothing.
-- **Sound on:** not muted and the volume is above zero. Muted previews and muted autoplay never count.
-- **Not idle:** after three hours with no interaction, the player asks "Still watching?". Nothing counts while that question is on screen, or after playback has stopped for inactivity.
-- **Background is fine:** playback in a hidden tab or a background app still counts, as long as it really plays with sound.
-- **Tuning counts nothing:** starting, tuning in or flipping past a channel earns nothing by itself. Changing channel drops the unfinished minute.
+An iptv-org ID without `@Feed` means the channel's main feed, which can be a
+different service: `DW.de` is DW Arabic, `DW.de@English` is DW in English. Use the
+ID exactly as our API gives it.
 
-Some apps can't see all of this (for example, an add-on that only learns "started" and "stopped"). Those apps send **event minutes**: one message per minute between start and stop. Apps that apply the full rule send **measured minutes**. We keep the two apart, and the published ratings say which kind each number is.
+Only channels in our public catalog count. Entries for any other channel are
+dropped: we keep how many there were, never which. A long `tvg-id` such as
+`3f2a…-…` in one of our own playlists is an internal number, not a channel ID;
+use the slug for those channels.
 
-## How to send a minute
+## Web apps
 
-Send one message for each counted minute, at the moment the minute completes.
+Add these two lines:
 
-`POST https://broadcastatlas.com/api/v1/heartbeat` (not live yet)
-
-```json
-{
-  "spec": "open-ratings/0.1",
-  "stream": "3f6c2a9e-1b7d-4c55-9e0a-7a1b2c3d4e5f",
-  "app": "ExamplePlayer",
-  "app_version": "2.4.1",
-  "device": "tv",
-  "measure": "measured"
-}
+<!-- example: web -->
+```html
+<script src="https://broadcastatlas.com/sdk/broadcast-atlas-1.0.0.js" integrity="sha384-PdmHnuz0TO9XGcy/sRxKGpK5H1JitjGLdgP15kcqRajC64zBklkHdKZauvivYqTd" crossorigin="anonymous"></script>
+<script>BroadcastAtlas.start({ app: { name: "MyPlayer", version: "1.0" } });</script>
 ```
 
-| Field | What it is |
+Then say what plays:
+
+<!-- example: web-calls -->
+```js
+BroadcastAtlas.watching("DW.de@English", video); // a channel starts playing (its iptv-org ID; the video element is optional)
+BroadcastAtlas.stopped();                        // it stops, pauses or the viewer leaves it
+BroadcastAtlas.optOut();                         // your "Don't count my viewing" switch (optIn() undoes it)
+```
+
+Given the video element, it follows play, pause and buffering by itself. It does
+not watch the volume: call `stopped()` when your player is muted. Browsers that
+send Do Not Track or Global Privacy Control are never counted. More, with a whole
+example page: <https://broadcastatlas.com/developers/apps#count-viewers>.
+
+## Android and Android TV
+
+One plain Java file, for Java and Kotlin apps on phones, Google TV and Fire TV,
+Android 6 (API 23) and up. No dependencies; it needs only the internet permission.
+**Reports need Android 7.1.1 or newer.** Android 6 and 7.0 lack the root certificate
+our site uses, so there the file runs but its reports never arrive.
+
+1. Copy [`BroadcastAtlas.java`](android/src/com/broadcastatlas/ratings/BroadcastAtlas.java)
+   into `app/src/main/java/com/broadcastatlas/ratings/`. If you play with Media3
+   (ExoPlayer), add
+   [`BroadcastAtlasMedia3.java`](android/src/com/broadcastatlas/ratings/BroadcastAtlasMedia3.java)
+   beside it.
+2. Start it once:
+
+   <!-- example: android-start -->
+   ```java
+   BroadcastAtlas.start(this, "MyPlayer", "1.0"); // once, in your Application's or Activity's onCreate
+   ```
+3. Say what plays. With Media3, one line follows the player by itself, volume included:
+
+   <!-- example: android-media3 -->
+   ```java
+   BroadcastAtlasMedia3.watching("DW.de@English", player); // each time a channel is tuned
+   ```
+
+   With any other player:
+
+   <!-- example: android-calls -->
+   ```java
+   BroadcastAtlas.watching("DW.de@English"); // picture and sound are really playing
+   BroadcastAtlas.stopped();                 // paused, buffering, muted, ended, or the viewer left
+   BroadcastAtlas.optOut();                  // your "Don't count my viewing" switch (optIn() undoes it)
+   ```
+
+`optedOut()` tells your switch which way to stand. Without a connection, minutes
+wait up to 48 hours while your app stays open. They are held in memory only, so
+closing the app loses what wasn't sent. The file stores only our key and the
+opt-out, and never throws into your app.
+
+To try it, add `true` when you start it. Reports then go out every five minutes, are
+stored as tests and never count; `adb logcat -s BroadcastAtlas` shows each one:
+
+<!-- example: android-test -->
+```java
+BroadcastAtlas.start(this, "MyPlayer", "1.0", true);
+```
+
+[`android/example`](android/example) is a tiny app that plays one test stream in
+test mode, with the opt-out switch. Open that folder in Android Studio, or run
+`gradle assembleDebug` in it (Gradle 8.14.3). `android/test.sh` runs the counter's
+own tests with plain Java.
+
+## Jellyfin
+
+Install the Broadcast Atlas Ratings plugin from the plugin repository
+`https://broadcastatlas.com/jellyfin/manifest.json`. Step by step:
+<https://broadcastatlas.com/jellyfin>. Installing it is the opt-in; its settings
+turn it off.
+
+## Anything else: the report API
+
+`POST https://broadcastatlas.com/api/v1/report` with JSON: a finished period and the whole
+minutes watched on each channel. Try it now with a test key (Linux; needs `curl`):
+
+<!-- example: report -->
+```sh
+KEY=$(curl -s -X POST "https://broadcastatlas.com/api/v1/report/key?test=1" \
+  -H "Content-Type: application/json" -d '{"app":{"name":"MyPlayer"}}' | sed 's/.*"key":"\([^"]*\)".*/\1/')
+curl -s -X POST https://broadcastatlas.com/api/v1/report \
+  -H "Content-Type: application/json" \
+  -d '{"key":"'"$KEY"'","app":{"name":"MyPlayer","version":"1.0"},"period":{"start":"'"$(date -u -d '1 hour ago' +%Y-%m-%dT%H:00:00Z)"'","end":"'"$(date -u +%Y-%m-%dT%H:00:00Z)"'"},"entries":[{"channel":"DW.de@English","minutes":5}]}'
+```
+
+The reply says what happened. `dropped` counts entries for channels we don't list,
+`held_minutes` wait for a review, and `accepted_minutes` is always 0 for a test key:
+
+<!-- example: reply -->
+```json
+{"key":"bar_…","report_id":"8f6c2a1e-…","test":true,"dropped":0,"accepted_minutes":0,"held_minutes":0,"rejected_minutes":0,"replaced":false}
+```
+
+**Going live.** Ask for the key without `?test=1`, or leave `key` out of your first
+report: the reply carries a new one. Save it on the device and send it every time.
+
+**One key per device.** Each copy of your app asks for its own key. If your users
+share one, their reports replace each other and most of their minutes are lost.
+
+**Sending again is safe.** A report with the same key, start and end replaces the
+earlier one and never adds to it. A period that overlaps another one is refused.
+
+| Reply | Do this |
 |---|---|
-| `spec` | This rulebook's version. |
-| `stream` | The Broadcast Atlas stream ID from the catalog file (below). Never a URL. |
-| `app` | Your app's public name. It is a label, not a password. |
-| `app_version` | Your app's version. |
-| `device` | One word: `tv`, `phone`, `tablet` or `desktop`. |
-| `measure` | `measured` (you apply the full rule above) or `events` (start/stop only). |
+| 200 | Done. |
+| 400, 409, 413, 415 | The `message` says what is wrong. Fix it; don't resend it as it is. |
+| 401 | The key is unknown. Forget it and get a new one. |
+| 403 | The key is blocked. Stop reporting. |
+| 429, 503 | Wait as long as `Retry-After` says, then send the same report. |
 
-Nothing else, ever. A message with any other field is refused.
+All the fields: <https://broadcastatlas.com/api/v1/openapi.json>.
 
-**Replies:** `204` means counted or politely ignored (we don't tell you which). `400` means the message is malformed: fix your code, don't retry. `429` means slow down. Never retry a minute more than once, never send minutes in a batch, and never send a total ("I watched 45 minutes"). Totals are refused.
+## Limits
 
-## The catalog file
+| Limit | Value |
+|---|---|
+| Report starts within the last | 48 hours |
+| Longest period | 24 hours |
+| Channels in one report | 100 |
+| Size of one report | 32 KiB |
+| Minutes per key, one channel, one UTC day | 1,440 |
+| Minutes per key, all channels, one UTC day | 4,320 |
+| Minutes per network, one UTC day | 21,600 |
+| New keys per network, one UTC day | 5 |
+| Requests per network, one minute | 30 |
+| Reports are kept for | 30 days |
 
-`GET https://broadcastatlas.com/api/v1/catalog/streams` (not live yet)
+A network is one IPv4 address or one IPv6 /64.
 
-The catalog file lists every stream that can be counted: its stream ID, its channel's public ID (the iptv-org ID, such as `France3.fr`, where there is one), and a fingerprint of its address. Your app downloads it once a day. Before sending a minute, it checks that the address it is actually playing matches a catalog entry.
+## Try it without counting
 
-Match on the **stream address**, never on the channel name or a playlist label. Labels can't be trusted: a pirated copy can carry the same label as the real channel.
+A key from `https://broadcastatlas.com/api/v1/report/key?test=1` is a test key: its
+reports are checked and stored like any other but never count. The script
+(`test: true`), the Java file (`true` when you start it) and the Jellyfin plugin
+(its test mode) use one for you.
 
-## Asking your viewers
+## How reported minutes are shown
 
-- **Europe and the UK:** ask once before sending anything, for example: "Count my viewing anonymously in the open TV ratings? (No personal data, live channels only.)" Send nothing until they say yes.
-- **Everywhere else:** a clear setting to turn it off, explained in a sentence.
-- **Your privacy policy:** say what you send. Suggested text: "If you allow it, [App] sends Broadcast Atlas one anonymous message for each minute you watch a live channel from its catalog: the stream, the app's name and version, and the kind of device. No account, identifier or viewing history is sent. Broadcast Atlas uses your network address only to estimate your country, then discards it."
+Minutes from partner apps are part of the totals and are always shown apart, as
+"reported by partner apps", with the split by app in the API and the daily files.
 
-## What we do on our side
+Within the limits, minutes count at once, also for a new key. Reports from hosting,
+crawler or data-centre networks wait for a review first. Minutes that turn out to be
+made up are taken out again, and a blocked key loses all of its minutes.
 
-Open ratings will be gamed, so the server decides what counts.
+## Privacy
 
-- **Only real runs count.** We credit a minute only as part of a believable run of consecutive messages, and never more minutes than the clock allows.
-- **A daily code instead of an ID.** Messages from one network address and one app share a code that is rebuilt every day and never stored past that day. We use it only to apply sensible limits (no household watches 40 channels at once, or 30 hours in a day). Two screens in one home watching the same channel count once. That small undercount is the price of keeping no identifier.
-- **Data centres and VPNs are dropped,** as podcast and advertising audits do.
-- **Strange patterns are flagged.** Examples: a flat 24-hour curve, impossible audiences, or one channel dominating a single app.
-- **Small numbers are never published,** so a handful of fake devices can't push a channel onto the chart.
-- **Our method is public.** The ratings are labelled "self-reported", and we publish this method and how much traffic our filters remove.
+- A report holds the app's name and version, a period, minutes per channel and a
+  random key. The key says nothing about the device or its user.
+- Reports store no IP address. The network's address is used to apply the limits and
+  is kept with a report only as a keyed hash that changes every day. Ordinary web
+  server logs keep request addresses for a limited time for security.
+- Reports are deleted after 30 days. What stays is each channel's daily total:
+  minutes, how many keys, and minutes per app name.
 
-## What you get back
+**Why no IP or stream address?** We see the network address when a report arrives
+and use it only for the limits and to stop cheating. A stream address can contain
+someone's password, and the channel ID already tells us what was watched.
 
-- **The ratings themselves:** a free API, a daily download (JSON and CSV) and an MCP for AI assistants. See broadcastatlas.com/developers.
-- **Popularity order.** Sort your channel list the way Broadcast Atlas does: by minutes watched, worldwide or for your viewer's country. Load our ready-sorted playlist, or re-order your own list by matching each channel's iptv-org ID (the `tvg-id` in most IPTV playlists) against the ratings API or the daily file. The more apps that send minutes, the better this order gets for everyone.
-- **The catalog:** stable channel IDs, logos and stream health, so your users hit fewer dead channels.
-- **Credit:** the ratings name the apps that contribute (unless you'd rather not be named).
+The full text: <https://broadcastatlas.com/privacy#partner-apps>.
 
-## Status and versions
+## Use the results
 
-- This is draft 0.1. The intake opens when the fake-traffic tests pass. We'll announce it on the developers page.
-- Breaking changes get a new `spec` number. Older versions keep working for at least six months after a new one is announced.
-- Questions, comments and suggested changes are welcome.
+The ratings are public domain, with no credit needed:
+[the API](https://broadcastatlas.com/api/v1/ratings?period=week) and
+[a file for every day](https://broadcastatlas.com/data/ratings/daily/index.json).
+
+## Questions and ideas
+
+Open an issue here, or write to info@broadcastatlas.com. The code in this
+repository is CC0: copy it, change it, no credit needed.

@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.openratings'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.example.openratings'
+        minSdk 23
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    // The two counter files, straight from this repository. In your own app,
+    // copy them to app/src/main/java/com/broadcastatlas/ratings/ instead.
+    sourceSets.main.java.srcDir '../../src'
+}
+
+dependencies {
+    // Only the player: the counter itself needs nothing.
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+}
