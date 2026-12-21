@@ -116,6 +116,10 @@ wait up to 48 hours while your app stays open. They are held in memory only, so
 closing the app loses what wasn't sent. The file stores only our key and the
 opt-out, and never throws into your app.
 
+**On F-Droid?** Keep counting off until the viewer turns it on: call `optOut()` the first time your app starts, and `optIn()` when they say yes. Otherwise F-Droid may label your app "Tracking" and hide it.
+
+Call `BroadcastAtlas.optOut();` just after `start()`, before reporting any playback, on that first start only.
+
 To try it, add `true` when you start it. Reports then go out every five minutes, are
 stored as tests and never count; `adb logcat -s BroadcastAtlas` shows each one:
 

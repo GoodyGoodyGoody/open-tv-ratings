@@ -390,6 +390,36 @@ public final class BroadcastAtlasTest {
             p(two);
         } });
 
+        test("F-Droid: optOut right after first start keeps nothing but the choice until optIn", new Test() { public void run() throws Exception {
+            Device d = new Device();
+            d.restart(); // A fresh counter, before its first start; fake time and HTTP only.
+            BroadcastAtlas.install(d.counter);
+            BroadcastAtlas.start(null, "MyPlayer", "1.0");
+            BroadcastAtlas.optOut();
+            check(BroadcastAtlas.optedOut() && !BroadcastAtlas.counting(), "off immediately after start");
+            BroadcastAtlas.watching("A.us"); d.pass(2 * HOUR);
+            same(d.sent.size(), 0);
+            same(d.keyCalls.size(), 0);
+            same(d.stored(), "opted_out=yes\n");
+            check(!d.counter.needsTicks(), "nothing waiting to send");
+
+            d.restart(); BroadcastAtlas.install(d.counter);
+            BroadcastAtlas.start(null, "MyPlayer", "1.0");
+            check(BroadcastAtlas.optedOut() && !BroadcastAtlas.counting(), "restart remembers the choice");
+            BroadcastAtlas.watching("A.us"); d.pass(2 * HOUR);
+            same(d.sent.size(), 0);
+            same(d.keyCalls.size(), 0);
+            same(d.stored(), "opted_out=yes\n");
+
+            BroadcastAtlas.optIn();
+            check(!BroadcastAtlas.optedOut() && BroadcastAtlas.counting(), "optIn enables counting");
+            d.pass(5 * MINUTE); BroadcastAtlas.stopped(); d.pass(HOUR);
+            same(d.keyCalls.size(), 1);
+            same(d.sent.toString(), "[" + hour("16:00", "17:00", entry("A.us", 5)) + "]");
+            same(d.stored(), "key=" + KEY + "\n");
+            BroadcastAtlas.install(null);
+        } });
+
         test("the public calls: safe before start, opt-out kept, never an exception", new Test() { public void run() throws Exception {
             BroadcastAtlas.install(null);
             BroadcastAtlas.watching("A.us"); BroadcastAtlas.stopped();
