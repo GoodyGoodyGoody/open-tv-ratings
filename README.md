@@ -1,5 +1,7 @@
 # Open TV ratings: the rulebook
 
+[How to contribute](CONTRIBUTING.md)
+
 Free, public TV ratings that anyone can check and any app can add to. The
 results are at <https://broadcastatlas.com/ratings>, in the public domain (CC0).
 
@@ -36,22 +38,32 @@ switch in rule 3 is yours to show; they do the rest when it is flipped.
 
 ## Channel IDs
 
-Send either of these. Both are in every channel reply of our
-[public API](https://broadcastatlas.com/developers#developers) and work as they are:
+The `tvg-id` in Broadcast Atlas playlists works as it is, for radio stations
+and television channels alike. Send any of these:
 
-- the channel's **iptv-org ID**, `Name.cc` or `Name.cc@Feed`, such as `DW.de@English`
-  (`iptv_org_id` in the API, and the `tvg-id` in playlists built on iptv-org);
+- the channel's **iptv-org ID**, `Name.cc` or `Name.cc@Feed`, such as
+  `DW.de@English` (`iptv_org_id` in the [public API](https://broadcastatlas.com/developers#developers));
+- the **Broadcast Atlas UUID** carried as `tvg-id` in our playlists when there
+  is no iptv-org ID with a feed, such as
+  `3f2a1b4c-5d6e-4f8a-9b0c-1d2e3f4a5b6c` (either letter case works);
 - the channel's **Broadcast Atlas slug**, the last part of its page address
-  (`id` in the API).
+  (`id` in the public API).
 
 An iptv-org ID without `@Feed` means the channel's main feed, which can be a
-different service: `DW.de` is DW Arabic, `DW.de@English` is DW in English. Use the
-ID exactly as our API gives it.
+different service: `DW.de` is DW Arabic, `DW.de@English` is DW in English. Use
+the ID exactly as our playlist or API gives it.
 
-Only channels in our public catalog count. Entries for any other channel are
-dropped: we keep how many there were, never which. A long `tvg-id` such as
-`3f2a…-…` in one of our own playlists is an internal number, not a channel ID;
-use the slug for those channels.
+The same identifiers work in `GET /api/v1/channels/{id}` and
+`GET /api/v1/channels/{id}/schedule`. Playlist and guide IDs have not changed;
+playlists already downloaded work too.
+
+Only channels in our public catalog count. Entries for unknown, hidden or
+non-public channels are dropped: we keep how many there were, never which.
+A UUID from another playlist may not belong to Broadcast Atlas and will be
+dropped. A UUID-shaped identifier is looked up as a UUID, never as a slug.
+If you send a UUID and a slug for the same channel, their minutes are added
+together and must still fit within the report's period. Do not send a stream
+address, user ID or device ID.
 
 ## Web apps
 
